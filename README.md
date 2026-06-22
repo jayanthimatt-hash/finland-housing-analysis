@@ -60,6 +60,12 @@ I started this project with synthetic data while I was learning pandas. Once I g
 - The `Plot forms in total` value is the aggregate of `Own Plot` and `Rented Plot`, but the math doesn't quite add to a clean mean. There's probably a weight (number of transactions) I'm not using.
 - A few rows at the top of the price range look high. I'm not sure if those are luxury new-builds in central Helsinki or data-entry errors. The outlier filter handles the worst of it but I'd like to look at the rest.
 
+## Getting the dataset
+
+I downloaded the CSV manually from the Kaggle page linked above and put it in `data_raw/`. The repo already includes the file so you don't have to do this unless you want to start fresh.
+
+If you're cloning this and want to reproduce: download the ZIP from the [Kaggle dataset page](https://www.kaggle.com/datasets/yanakrylova/finland-housing-market-data-20152024) (free account required), extract it, and put `finland_housing_api_data.csv` into `data_raw/`.
+
 ## How to run this
 
 You need Python 3.9 or newer. Open Terminal (Mac/Linux) or PowerShell (Windows) and:
@@ -80,21 +86,19 @@ source .venv/bin/activate
 # 4. Install the three dependencies
 pip install -r requirements.txt
 
-# 5. (Optional) set up the dataset if you don't already have it.
-#    The CSV is already in data_raw/, so usually you can skip this.
-python download_data.py
-
-# 6. Run the analysis. This produces the four PNG charts in plots/
+# 5. Run the analysis. This produces the four PNG charts in plots/
 #    and prints the four numeric findings to your terminal.
 python analysis.py
 ```
 
 You'll see:
 
-- A short data-quality summary printed first (row count, null count, duplicates).
-- The number of rows left after cleaning and outlier filtering.
-- Four `-> plots/...` lines as each chart is saved.
-- A `Findings:` block with the four numbers used in the `7,307..33.2 percent` placeholders above.
+- The CSV's shape and a peek at the first few rows.
+- Null counts per column.
+- The unique values in the `Information` column.
+- How many rows survive each cleaning step.
+- Four `Saved plots/...` lines as each chart is written.
+- A `Findings:` block with the four numbers used in the section above.
 
 Open the PNGs in `plots/` in any image viewer to see the charts.
 
@@ -104,8 +108,7 @@ Open the PNGs in `plots/` in any image viewer to see the charts.
 finland-housing-analysis/
 ├── README.md
 ├── requirements.txt
-├── download_data.py            (instructions + optional --from copy helper)
-├── analysis.py                 (the actual analysis pipeline)
+├── analysis.py                 (the analysis pipeline)
 ├── data_raw/
 │   └── finland_housing_api_data.csv
 └── plots/
