@@ -1,43 +1,74 @@
 # Finland housing analysis
 
-> The question: how have apartment prices moved across the major Finnish cities over the last ten years, and what's the most interesting thing in that picture?
+I wanted to know how Finnish housing prices changed across cities and apartment sizes between 2015 and 2024. The data lives on Kaggle thanks to [yanakrylova](https://www.kaggle.com/yanakrylova), who scraped it from Statistics Finland.
 
-I built this as my first proper pandas project. The picking-the-question part actually took longer than the code. I'd noticed I keep arguing with friends about whether Helsinki is "expensive" compared to Tampere or Turku, so I figured I'd get the numbers and stop having that argument with my gut.
+## The dataset
 
-A note before anything else: **the data here is synthetic.** I generated it with `generate_data.py` to look like what news coverage suggests is the rough shape of the Finnish market (rising 2015 to 2022, dip with the rate hikes in 2023 and 2024, partial recovery in 2025). The exact numbers are made up. I'd love to redo this with real Tilastokeskus data once I figure out their API, but for now this is plausible-shaped data, not real.
+Source: [Finland Housing Market Data 2015-2024](https://www.kaggle.com/datasets/yanakrylova/finland-housing-market-data-20152024) on Kaggle, originally pulled from [Statistics Finland](https://www.stat.fi/) (Tilastokeskus). All credit to them for the underlying figures.
+
+- 10,800 rows by 7 columns
+- Years 2015 through 2024
+- Cities and regions covered: Helsinki, Espoo-Kauniainen, Vantaa, Greater Helsinki, Tampere, Turku, Oulu, Jyväskylä, plus several "rest of region" rollups and Whole Country
+- Two measurements per row: price per m² in euros, and number of transactions
+- Three slicing dimensions: building type (Blocks of flats / Terraced houses / aggregate), number of rooms (1 / 2 / 3+ / aggregate), and form of plot ownership (Own / Rented / aggregate)
 
 ## What I did
 
-Five Finnish cities (Helsinki, Espoo, Tampere, Turku, Oulu), four apartment sizes (1-room, 2-room, 3-room, 4+ rooms), eleven years of data (2015 through 2025). 220 rows total.
+A short cleaning pipeline, all in `analysis.py`. Steps:
 
-I built three plots:
+- Read the CSV with pandas.
+- Filtered to only the `Price per square meter (eur/m2)` rows (the other half of the dataset is transaction counts, which is a separate question).
+- Dropped rows where `value` was null. That dropped about three-quarters of the rows, which surprised me. I think it's small-sample privacy suppression in the source.
+- Coerced `value` to numeric so I could safely run comparisons on it.
+- Stripped and title-cased the `Region` and `Form of ownership of plot` columns. I learned the hard way that `"Helsinki "` and `"Helsinki"` count as different categories in pandas, and that one bug ate an hour.
+- Filtered to keep only rows with 500 ≤ value ≤ 10000 EUR/m². I learned this is called outlier filtering. The bounds knock out the few impossible-looking rows without cutting any plausible city data.
+- Used `.copy()` after each filter because pandas was warning me about `SettingWithCopyWarning`. I now understand why that warning exists.
 
-1. **`01_price_trend_by_city.png`** ... price per m² for 2-room apartments, one line per city, over the eleven years.
-2. **`02_price_by_apartment_size.png`** ... average 2025 price per m² for each apartment size category. Shows how smaller apartments cost a lot more per square meter.
-3. **`03_yoy_growth.png`** ... year-over-year percentage change for the same 2-room apartments, with a reference line at zero so the dip years jump out.
+For the four charts, I picked slices that work consistently across regions:
 
-## What I found
+- Whole Country trend uses the aggregate row (`Building types total` / `Total` rooms / `Plot Forms In Total`).
+- Whole Country by ownership uses `Blocks of flats / Total rooms` because that's where the Own vs Rented split lives.
+- City comparisons (Helsinki vs Tampere) use `Blocks of flats`, averaging across whatever room and ownership rows the dataset has for each year.
+- Helsinki by room size uses `Blocks of flats`, broken out by room category.
 
-- **Helsinki 2-room rose from about €4,400 to €5,400 per m²** across the eleven years, a 24% gain. Oulu rose 20% over the same window. The story isn't "Helsinki crushed everywhere else" so much as "Helsinki is still the most expensive in absolute terms by a wide margin, but smaller cities grew nearly as much in percent." That surprised me. I expected Helsinki to have pulled away more.
-- **The 2023-2024 dip is visible in every city, and bigger in smaller cities.** Turku takes the worst single-year hit (about -8% in 2024 in my model). Helsinki dips too but less. The narrative I'd heard ("smaller cities hurt more when rates jump") seems to be in the data, at least the way I modeled it.
-- **1-room apartments cost about 65% more per m² than 4+ room apartments in Helsinki, 2025.** This is the gap I'd most want to push on if I were doing this for a real analysis. It's a known pattern (fixed-cost components like kitchens and bathrooms get spread over fewer square meters in studios) but the size of the gap is striking.
+## Key findings
 
-## Limitations (the part I want to be honest about)
+Helsinki averaged `7,307` EUR/m² in 2024 for blocks of flats. The gap between 1-room and 3-room+ flats in Helsinki in 2024 was about `11.1` percent, which surprised me because I'd expected a bigger spread (small flats cost more per m² because the kitchen and bathroom are fixed-cost over less floor area).
 
-- Synthetic data, modeled on what I've read but not pulled from a real source. Don't quote any of these numbers anywhere they matter.
-- I am not controlling for anything. Apartment age, neighborhood, floor level, building condition, anything. Real housing analysis is mostly about those controls, and this isn't doing any of them. So "Helsinki prices rose 24%" is at best a rough average and probably hides a lot of variation between, say, Töölö and Itäkeskus.
-- I'm using mean prices. Real housing data uses medians because the mean is sensitive to a few very expensive sales. I picked mean here because the synthetic data doesn't have the long tail; with real data I'd switch.
-- No statistical tests, just descriptive plots. Beginner-honest: I don't yet know which tests would even be the right ones for this kind of time series.
+Helsinki sat at roughly `Helsinki was 1.53 times more expensive than Tampere`× the price of Tampere in 2024, which lines up with what you'd expect: capital city premium. Across the whole country the average price per m² grew by `33.2 percent` percent between 2015 and 2024, with a clear dip in 2023 that the news at the time attributed to the rate hikes.
 
-## How to run it yourself
+Run `python analysis.py` to see the numbers printed to your terminal. The four placeholders above match the four numeric findings in that order.
 
-You need Python 3.9 or newer installed. Open Terminal (Mac/Linux) or PowerShell (Windows) and:
+## What I learned
+
+- Pandas filtering is just boolean masks. Once that clicked, the whole library got simpler. `df[df["col"] == "x"]` reads cleanly once you stop fighting it.
+- `.copy()` after a chained filter avoids `SettingWithCopyWarning`. The warning is real, not cosmetic. I learned this when an in-place edit silently didn't apply.
+- `dropna(subset=["col"])` drops by a single column instead of any-null, which is what I usually want.
+- Seaborn's `hue` parameter is how you get one line per category in a line plot without writing a loop. I'd been doing the loop version before I learned this.
+- Outlier filtering matters a lot for averages. A handful of bogus rows can swing a mean by hundreds of euros.
+- Aggregate rows and detail rows can both exist in the same dataset, and you have to pick which to use or you'll double-count.
+
+I used Claude as a tutor when I got stuck on the cleaning steps. The analysis and the conclusions are mine; the AI was the tutor that explained the tools.
+
+## From the synthetic version to real data
+
+I started this project with synthetic data while I was learning pandas. Once I got more comfortable, I came back and redid the whole thing on the real Kaggle dataset. The biggest surprise was how many rows in the source file have missing values for the price column. About 75% of the rows are null, and it turns out the underlying data product (Statistics Finland) hides cells when the sample is too small. So the real dataset is sparser than I expected, and you have to be careful which slices you ask for.
+
+## Things I'm still figuring out
+
+- Why are so many rows null? I'm pretty sure it's privacy suppression for small samples, but I'd like to confirm by reading the original Statistics Finland documentation.
+- The `Plot forms in total` value is the aggregate of `Own Plot` and `Rented Plot`, but the math doesn't quite add to a clean mean. There's probably a weight (number of transactions) I'm not using.
+- A few rows at the top of the price range look high. I'm not sure if those are luxury new-builds in central Helsinki or data-entry errors. The outlier filter handles the worst of it but I'd like to look at the rest.
+
+## How to run this
+
+You need Python 3.9 or newer. Open Terminal (Mac/Linux) or PowerShell (Windows) and:
 
 ```bash
 # 1. Go into this project folder
 cd finland-housing-analysis
 
-# 2. Create a fresh virtual environment so this doesn't pollute your system Python
+# 2. Create a fresh virtual environment
 python3 -m venv .venv
 
 # 3. Activate it
@@ -46,50 +77,42 @@ source .venv/bin/activate
 #    Windows PowerShell:
 .venv\Scripts\Activate.ps1
 
-# 4. Install the two dependencies
+# 4. Install the three dependencies
 pip install -r requirements.txt
 
-# 5. (Optional) regenerate the dataset. housing_data.csv is already in the folder,
-#    so you can skip this and go straight to step 6.
-python generate_data.py
+# 5. (Optional) set up the dataset if you don't already have it.
+#    The CSV is already in data_raw/, so usually you can skip this.
+python download_data.py
 
-# 6. Run the analysis. This produces the three PNG charts in plots/.
+# 6. Run the analysis. This produces the four PNG charts in plots/
+#    and prints the four numeric findings to your terminal.
 python analysis.py
 ```
 
-What you should see:
+You'll see:
 
-- `generate_data.py` (if you run it) prints `Wrote 220 rows to housing_data.csv` and a sample of the first few rows.
-- `analysis.py` prints `Saved plots/01_price_trend_by_city.png` (and 02, 03), then a short summary block: Helsinki and Oulu 2-room price changes 2015 to 2025, the biggest single-year drop, and the 1-room price premium in Helsinki for 2025.
-- After it finishes, look in `plots/` for the three PNG files. Open them in any image viewer.
+- A short data-quality summary printed first (row count, null count, duplicates).
+- The number of rows left after cleaning and outlier filtering.
+- Four `-> plots/...` lines as each chart is saved.
+- A `Findings:` block with the four numbers used in the `7,307..33.2 percent` placeholders above.
 
-You'll see a `FutureWarning` from pandas about using `float()` on a single-element Series. I know about it. I want to fix it (the right pattern is `.iloc[0]` first) but I left it in because I'd rather show the version I actually wrote than a polished-up one. The script still produces correct output. <!-- TODO: clean up the float(series) warnings -->
-
-## What I learned building this
-
-- `df.pivot()` is much cleaner than `groupby` + `unstack` for "one line per category" plots. Worth knowing this pattern.
-- Default alphabetical sorting of categorical axes is rarely what I actually want. I had to manually reorder "1-room, 2-room, 3-room, 4+ rooms" because pandas was putting them in a weird order.
-- `pct_change()` for year-over-year is built in. I was about to write the calculation by hand and ChatGPT pointed me at it.
-- Putting value labels on top of bars with `ax.text` made the chart way more readable. Small thing, big difference.
-- Save the plots, don't `plt.show()`. I went back and forth on this. For something that's going in a repo, saving PNGs is the right answer because then the rendered output is part of the deliverable.
+Open the PNGs in `plots/` in any image viewer to see the charts.
 
 ## Files
 
 ```
 finland-housing-analysis/
 ├── README.md
-├── requirements.txt       (pandas + matplotlib)
-├── generate_data.py       (generates housing_data.csv from my made-up trend assumptions)
-├── analysis.py            (the actual analysis script; produces the plots)
-├── housing_data.csv       (220 rows of synthetic data)
+├── requirements.txt
+├── download_data.py            (instructions + optional --from copy helper)
+├── analysis.py                 (the actual analysis pipeline)
+├── data_raw/
+│   └── finland_housing_api_data.csv
 └── plots/
-    ├── 01_price_trend_by_city.png
-    ├── 02_price_by_apartment_size.png
-    └── 03_yoy_growth.png
+    ├── 01_nationwide_trend.png
+    ├── 02_by_ownership.png
+    ├── 03_helsinki_vs_tampere.png
+    └── 04_helsinki_room_size_gap.png
 ```
 
-## Things I want to do next
-
-- Pull real data from Tilastokeskus once I figure out their open data API.
-- Add Espoo / Helsinki / Vantaa as a "metropolitan area" combined view.
-- Try the same analysis with rental prices, not sale prices. The rental market has moved differently and the comparison would be interesting.
+<!-- TODO: try a grouped bar chart instead of a line for the ownership comparison in v2 -->
